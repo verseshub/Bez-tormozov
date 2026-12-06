@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Без тормозов</title>
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Без тормозов">
@@ -93,6 +93,9 @@ button{font:inherit;cursor:pointer}
 .confetti i{position:absolute;top:-5%;width:8px;height:13px;background:var(--c);animation:fall var(--t) linear infinite;animation-delay:var(--d)}
 @keyframes fall{to{transform:translate(70px,110vh) rotate(840deg)}}
 @media (max-width:420px){.portrait{height:124px}.carthumb,.trackthumb{height:106px}.choice{padding:6px;border-width:2px}}
+#offlineStatus{background:#132842bd;color:#cfe4ff;border:1px solid #ffffff45;border-radius:999px;padding:7px 12px;font-size:11px;font-weight:700;cursor:pointer}
+#offlineStatus[data-state="ready"]{color:#c6ffe0;border-color:#54b68a}
+#offlineStatus[data-state="failed"]{color:#ffdfb1;border-color:#e7a358}
 </style>
 </head>
 <body>
@@ -103,6 +106,7 @@ button{font:inherit;cursor:pointer}
       <div class="decor">🏎️ 🏁 🚗</div>
       <button class="primary" id="enter">НАЧАТЬ →</button>
       <div class="studio-credit"><span class="studio-line"></span><span class="studio-small">ПРОИЗВОДСТВО</span><span class="studio-brand">СТУДИИ <strong>ЮЧ</strong></span><span class="studio-line"></span></div>
+      <button id="offlineStatus" type="button" aria-live="polite" title="Проверка сохранения игры">Подготовка офлайн…</button>
     </div>
   </section>
 
@@ -856,11 +860,52 @@ document.addEventListener('visibilitychange', ()=>{
   else if(state.screen==='race' && running){ if(musicEnabled) $('music').play().catch(()=>{}); last = performance.now(); }
 });
 resize();
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./service-worker.js', {updateViaCache:'none'}).then(reg => reg.update()).catch(() => {});
-  });
-}
+})();
+</script>
+<script>
+(() => {
+  const status = document.getElementById('offlineStatus');
+  const scopeUrl = new URL('./', window.location.href);
+  const entryUrl = new URL('index.html', scopeUrl).href;
+  const cacheName = 'bez-tormozov-offline-v12';
+  function setStatus(state, text) {
+    if (status) { status.dataset.state = state; status.textContent = text; }
+  }
+  async function verify() {
+    if (!('caches' in window)) return false;
+    const cache = await caches.open(cacheName);
+    const page = await cache.match(entryUrl);
+    if (!page || !page.ok) return false;
+    const body = await page.clone().text();
+    return body.includes('БЕЗ') && body.includes('ТОРМОЗОВ') && body.length > 1000000;
+  }
+  async function setup() {
+    if (!('serviceWorker' in navigator) || !('caches' in window)) {
+      setStatus('failed', 'Офлайн не поддерживается');
+      return;
+    }
+    setStatus('loading', 'Сохранение офлайн…');
+    try {
+      const reg = await navigator.serviceWorker.register('./service-worker.js', {scope:'./', updateViaCache:'none'});
+      await reg.update();
+      // Also populate the document cache from the current page to protect against a failed pre-cache on install.
+      if (!(await verify())) {
+        const cache = await caches.open(cacheName);
+        const response = await fetch(entryUrl, {cache:'reload'});
+        if (!response.ok) throw new Error('HTML '+response.status);
+        await cache.put(entryUrl, response);
+      }
+      await navigator.serviceWorker.ready;
+      if (!(await verify())) throw new Error('Не удалось сохранить страницу');
+      setStatus('ready', '✓ Офлайн готово');
+    } catch (error) {
+      setStatus('failed', '⚠ Офлайн не готово · повторить');
+      console.warn('Offline installation failed:', error);
+    }
+  }
+  if (status) status.addEventListener('click', setup);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup, {once:true});
+  else setup();
 })();
 </script>
 </body>

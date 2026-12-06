@@ -2,7 +2,7 @@
   "name": "Без тормозов",
   "short_name": "Без тормозов",
   "lang": "ru",
-  "start_url": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -28,5 +28,5 @@
       "type": "image/png"
     }
   ],
-  "id": "./"
+  "id": "./index.html"
 }
